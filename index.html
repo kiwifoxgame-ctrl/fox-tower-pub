@@ -32,6 +32,7 @@
     #foxBoot .logo b { display: block; font-size: min(13vw, 7.3vh); letter-spacing: .12em; color: #ad2102; font-weight: 900;
       text-shadow: 0 0 2px #fff1b8, 2px 2px 0 #fff1b8, -2px -2px 0 #fff1b8, 2px -2px 0 #fff1b8, -2px 2px 0 #fff1b8, 0 6px 18px rgba(120, 30, 60, .35); }
     #foxBoot.latin .logo em { letter-spacing: .04em; padding: 0 6%; }
+    #foxBoot.latin .logo b { letter-spacing: .02em; font-size: min(12vw, 6.8vh); }
     #foxBoot .logo em { display: block; margin-top: 1.2vh; font-style: normal; font-size: min(4.6vw, 2.6vh); letter-spacing: .2em; color: #7a2e00; font-weight: 700;
       text-shadow: 0 0 3px #fff7e0, 1px 1px 0 #fff7e0, -1px -1px 0 #fff7e0, 1px -1px 0 #fff7e0, -1px 1px 0 #fff7e0, 0 0 10px rgba(255, 247, 224, .9); }
     /* 三團狐火繞著轉 */
@@ -75,7 +76,27 @@
   (function () {
     var root = document.getElementById('foxBoot'); if (!root) return;
     var $ = function (id) { return document.getElementById(id); };
-    var T = ['', '載入中… {0}%', ['小提示：靈氣只在當局有效，靈玉的修煉才是永久的', '小提示：每 5 波有精英、每 10 波有界主，打倒就覺醒一尾', '小提示：同一尾可以再選，最多三階', '小提示：在一個境界撐到第 30 波，就解鎖下一個境界', '小提示：右上角可以切換一到三倍速']];
+    // 語言：和 core/I18n.ts 的 detect() 同一套規則（存的語言 → 老玩家繁中 → 自動化測試繁中 → 系統語言）
+    var lang = 'zh-TW';
+    try {
+      var sv = localStorage.getItem('foxtower.lang'), nav = String(navigator.language || '').toLowerCase();
+      if (sv === 'zh-TW' || sv === 'zh-CN' || sv === 'en' || sv === 'ja') lang = sv;
+      else if (localStorage.getItem('foxtower.save.v1') || navigator.webdriver || !nav) lang = 'zh-TW';
+      else if (nav.indexOf('zh') === 0) lang = /cn|sg|my|hans/.test(nav) ? 'zh-CN' : 'zh-TW';
+      else lang = nav.indexOf('ja') === 0 ? 'ja' : 'en';
+    } catch (e) {}
+    // [遊戲名, 副標, 載入中, 小提示]
+    var TT = {
+      'zh-TW': ['狐火鎮淵', '一碑鎮淵，九尾護界', '載入中… {0}%', ['小提示：靈氣只在當局有效，靈玉的修煉才是永久的', '小提示：每 5 波有精英、每 10 波有界主，打倒就覺醒一尾', '小提示：同一尾可以再選，最多三階', '小提示：在一個境界撐到第 30 波，就解鎖下一個境界', '小提示：右上角可以切換一到三倍速']],
+      'zh-CN': ['狐火镇渊', '一碑镇渊，九尾护界', '载入中… {0}%', ['小提示：灵气只在当局有效，灵玉的修炼才是永久的', '小提示：每 5 波有精英、每 10 波有界主，打倒就觉醒一尾', '小提示：同一尾可以再选，最多三阶', '小提示：在一个境界撑到第 30 波，就解锁下一个境界', '小提示：右上角可以切换一到三倍速']],
+      'en': ['Fox Tower', 'One stele seals the abyss, nine tails guard the realm', 'Loading… {0}%', ['Tip: spirit upgrades last one run; training with jade is permanent', 'Tip: an elite comes every 5 waves and a realm lord every 10. Beat one to awaken a tail', 'Tip: you can pick the same tail again, up to tier 3', 'Tip: reach wave 30 in a realm to unlock the next one', 'Tip: the top-right button switches between ×1 and ×3 speed']],
+      'ja': ['狐火鎮淵', '一碑、淵を鎮め　九尾、界を護る', '読み込み中… {0}%', ['ヒント：霊気の強化はその回だけ。霊玉の修練は永久です', 'ヒント：5 ウェーブごとに精鋭、10 ウェーブごとに界主。倒すと尾が覚醒します', 'ヒント：同じ尾をもう一度選べます（最大 3 段）', 'ヒント：ウェーブ 30 に到達すると次の境界が解放されます', 'ヒント：右上のボタンで 1〜3 倍速を切り替えられます']]
+    };
+    var T = TT[lang]; T = ['', T[2], T[3], T[0], T[1]];
+    document.documentElement.lang = lang; document.title = T[3];
+    if (lang === 'en') root.className = 'latin';
+    root.querySelector('.logo b').textContent = T[3]; $('foxBootSub').textContent = T[4];
+    $('foxBootMsg').textContent = T[1].replace('{0}', 0);
     var tips = T ? T[2] : [], ti = Math.floor(Math.random() * (tips.length || 1));
     var tipEl = $('foxBootTip');
     function nextTip() { if (!tips.length || !root.isConnected) return; tipEl.style.opacity = 0; setTimeout(function () { tipEl.textContent = tips[ti++ % tips.length]; tipEl.style.opacity = .85; }, 400); }
@@ -136,5 +157,7 @@
     System.import('./index.js').catch(function(err) { console.error(err); })
 </script>
 
+<!-- 維護公告（官網的 notice.js，五款共用；見 fox-official-web-pub README） -->
+<script async src="https://kiwifoxgame-ctrl.github.io/fox-official-web-pub/notice.js" data-game="foxtower" data-lang-key="foxtower.lang"></script>
 </body>
 </html>
