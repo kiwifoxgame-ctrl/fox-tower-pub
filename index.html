@@ -54,6 +54,15 @@
     #foxBoot .msg { position: absolute; top: 79.6%; width: 100%; text-align: center; font-size: min(4vw, 2.25vh); color: #873800; letter-spacing: .08em; }
     #foxBoot .tip { position: absolute; left: 10%; right: 10%; top: 86%; margin: 0; text-align: center; font-size: min(3.6vw, 2vh); line-height: 1.5;
       color: #5c3317; opacity: .85; transition: opacity .4s; }
+    /* 引擎啟動失敗（沒有 WebGL、載太久）：進度條換成錯誤說明＋重新載入鈕（測試反饋 #19） */
+    #foxBoot .fail { display: none; position: absolute; left: 10%; right: 10%; top: 74.6%; text-align: center; color: #5c3317; }
+    #foxBoot .fail b { display: block; font-size: min(4.4vw, 2.5vh); color: #a8071a; letter-spacing: .06em; }
+    #foxBoot .fail p { margin: .8vh 0 0; font-size: min(3.4vw, 1.85vh); line-height: 1.45; }
+    #foxBoot .fail button { margin-top: 1.2vh; padding: .9vh 7vw; border: 0; border-radius: 99px; font: inherit; font-weight: 700; font-size: min(4vw, 2.2vh);
+      color: #fff; background: linear-gradient(#fa541c, #d4380d); box-shadow: 0 3px 0 #871400; cursor: pointer; }
+    #foxBoot.failed { pointer-events: auto; }
+    #foxBoot.failed .fail { display: block; }
+    #foxBoot.failed .bar, #foxBoot.failed .msg, #foxBoot.failed .tip, #foxBoot.failed .orbit { display: none; }
     /* 飄落的櫻花瓣 */
     #foxBoot .petal { position: absolute; top: -4%; width: min(2.6vw, 1.5vh); aspect-ratio: .7; border-radius: 80% 0 80% 0; background: #ffd6e7;
       box-shadow: inset -2px -2px 3px rgba(235, 47, 150, .25); animation: foxFall linear infinite; }
@@ -70,6 +79,7 @@
     <div class="bar"><s id="foxBootFill"></s></div>
     <div class="msg" id="foxBootMsg">載入中…</div>
     <p class="tip" id="foxBootTip"></p>
+    <div class="fail" id="foxBootFail"><b></b><p></p><button type="button" onclick="location.reload()"></button></div>
   </div></div>
   <script>
   // 開機畫面：引擎下載中進度條慢慢爬到 40%（下載量拿不到，用假進度），遊戲接手後從當下位置用真的資源進度填滿到 100%
@@ -111,6 +121,24 @@
       p.style.opacity = .55 + Math.random() * .45;
       root.firstChild.appendChild(p);
     }
+    // 啟動失敗的說明：[標題, 沒有 WebGL, 載太久, 按鈕]
+    var F = {
+      'zh-TW': ['遊戲無法啟動', '你的瀏覽器或裝置沒有開啟 3D 繪圖（WebGL）。請開啟瀏覽器的「硬體加速」，或改用最新版 Chrome、Edge、Safari。', '載入時間太久，可能是網路不穩或瀏覽器不相容。請檢查網路後重新載入。', '重新載入'],
+      'zh-CN': ['游戏无法启动', '你的浏览器或设备没有开启 3D 绘图（WebGL）。请开启浏览器的“硬件加速”，或改用最新版 Chrome、Edge、Safari。', '加载时间太长，可能是网络不稳或浏览器不兼容。请检查网络后重新加载。', '重新加载'],
+      'en': ['The game could not start', 'Your browser or device has 3D graphics (WebGL) turned off. Turn on hardware acceleration, or use the latest Chrome, Edge or Safari.', 'Loading is taking too long. Your connection may be unstable or your browser unsupported. Check your network and reload.', 'Reload'],
+      'ja': ['ゲームを起動できません', 'ブラウザまたは端末の 3D 描画（WebGL）が無効です。ハードウェアアクセラレーションを有効にするか、最新の Chrome・Edge・Safari をお使いください。', '読み込みに時間がかかりすぎています。通信が不安定か、ブラウザが対応していない可能性があります。ネットワークを確認して再読み込みしてください。', '再読み込み']
+    }[lang] || [];
+    function fail(why) {
+      if (!root.isConnected || / failed/.test(root.className)) return;
+      var box = $('foxBootFail'); box.children[0].textContent = F[0]; box.children[1].textContent = why === 'nogl' ? F[1] : F[2]; box.children[2].textContent = F[3];
+      root.className += ' failed'; root.setAttribute('data-fail', why);
+    }
+    function unfail() { root.className = root.className.replace(' failed', ''); root.removeAttribute('data-fail'); }
+    // 沒有 WebGL 時引擎一定起不來：一開始就說清楚，不要讓進度條假裝在跑
+    var gl = null; try { var cv = document.createElement('canvas'); gl = cv.getContext('webgl2') || cv.getContext('webgl') || cv.getContext('experimental-webgl'); } catch (e) {}
+    if (!gl) setTimeout(function () { fail('nogl'); }, 0);
+    // 引擎 60 秒都沒接手（下載失敗、腳本錯誤）：顯示說明與重新載入鈕；之後若遊戲還是接手了就收回
+    var watchdog = setTimeout(function () { if (real < 0) fail('slow'); }, 60000);
     var shown = 0, real = -1, base = 0, t0 = Date.now();
     function draw() {
       // 遊戲端直接 remove() 掉 #foxBoot 時（舊做法），計時器自己停
@@ -125,9 +153,10 @@
     var timer = setInterval(draw, 120); draw();
     window.__foxBoot = {
       /** 遊戲資源進度 0–1 */
-      set: function (v) { if (real < 0) base = shown; real = Math.max(real, Math.min(v, 0.99)); },
+      set: function (v) { if (real < 0) { base = shown; clearTimeout(watchdog); if (root.getAttribute('data-fail') === 'slow') unfail(); } real = Math.max(real, Math.min(v, 0.99)); },
       /** 載完：填滿後淡出並移除 */
       done: function () {
+        clearTimeout(watchdog); if (root.getAttribute('data-fail') === 'slow') unfail();
         if (real < 0) base = shown; real = 1; draw(); clearInterval(timer); clearInterval(tipTimer);
         setTimeout(function () { root.className += ' out'; setTimeout(function () { root.remove(); }, 480); }, 150);
         window.__foxBoot = null;
