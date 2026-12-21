@@ -139,6 +139,19 @@
     if (!gl) setTimeout(function () { fail('nogl'); }, 0);
     // 引擎 60 秒都沒接手（下載失敗、腳本錯誤）：顯示說明與重新載入鈕；之後若遊戲還是接手了就收回
     var watchdog = setTimeout(function () { if (real < 0) fail('slow'); }, 60000);
+    // 引擎檔下載失敗（伺服器暫時 503）：等一下自動重新整理，最多 5 次；還是不行才顯示說明（測試反饋 #41）
+    var RK = 'foxtower.bootRetry', retrying = false;
+    function retry() {
+      if (retrying || real >= 0) return; retrying = true;
+      var n = 5; try { n = +(sessionStorage.getItem(RK) || 0); if (n < 5) sessionStorage.setItem(RK, n + 1); } catch (e) {}
+      if (n < 5) setTimeout(function () { location.reload(); }, 1000 * (n + 1)); else { try { sessionStorage.removeItem(RK); } catch (e) {} fail('slow'); }
+    }
+    window.addEventListener('error', function (e) {
+      if (e.error instanceof SyntaxError) { retry(); return; }   // settings.json 拿到的是錯誤頁：引擎解析時丟出來，沒有人接
+      var t = e.target; if (!t || t.tagName !== 'SCRIPT' || !t.src) return;
+      var here = location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '');
+      if (t.src.indexOf(here) === 0 && t.src.slice(here.length).indexOf('assets/') !== 0) retry();   // assets/ 由引擎自己重試；別的網站的（公告）不管
+    }, true);
     var shown = 0, real = -1, base = 0, t0 = Date.now();
     function draw() {
       // 遊戲端直接 remove() 掉 #foxBoot 時（舊做法），計時器自己停
@@ -152,10 +165,12 @@
     }
     var timer = setInterval(draw, 120); draw();
     window.__foxBoot = {
+      retry: retry,
       /** 遊戲資源進度 0–1 */
       set: function (v) { if (real < 0) { base = shown; clearTimeout(watchdog); if (root.getAttribute('data-fail') === 'slow') unfail(); } real = Math.max(real, Math.min(v, 0.99)); },
       /** 載完：填滿後淡出並移除 */
       done: function () {
+        try { sessionStorage.removeItem(RK); } catch (e) {}
         clearTimeout(watchdog); if (root.getAttribute('data-fail') === 'slow') unfail();
         if (real < 0) base = shown; real = 1; draw(); clearInterval(timer); clearInterval(tipTimer);
         setTimeout(function () { root.className += ' out'; setTimeout(function () { root.remove(); }, 480); }, 150);

@@ -55,6 +55,11 @@ System.register([], function (_export, _context) {
               }
             }).then(function () {
               return cc.game.run();
+            })["catch"](function (err) {
+              // 設定檔暫時下載失敗（伺服器 503）：網頁版由載入畫面自動重試（index.ejs 的 __foxBoot.retry）
+              console.error(err);
+              var boot = globalThis.__foxBoot;
+              if (boot && boot.retry) boot.retry();
             });
           }
         }]);
